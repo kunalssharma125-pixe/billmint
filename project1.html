@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BillMint — Proposal & Deposit Invoice Generator for Freelancers</title>
+  <meta name="description" content="Create client-ready freelance proposals, deposit split invoices (50/50), and clean PDFs in seconds. Supports USD, EUR, GBP, and INR." />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Inter', sans-serif; }
+    @media print { .no-print { display: none !important; } }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-900 min-h-screen">
+
+  <!-- Top Navbar -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-20 no-print">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-2.5">
+        <div id="brandBadge" class="w-8 h-8 rounded-lg bg-indigo-600 flex items-center justify-center text-white font-bold text-sm">B</div>
+        <span class="font-bold text-lg tracking-tight">BillMint</span>
+        <span id="planBadge" class="text-xs bg-indigo-50 text-indigo-700 font-medium px-2 py-0.5 rounded-full">Free</span>
+      </div>
+
+      <!-- Mode Switcher -->
+      <div class="hidden sm:flex bg-slate-100 p-1 rounded-lg border border-slate-200">
+        <button id="btnInvoice" onclick="setMode('INVOICE')" class="px-3 py-1 rounded-md text-xs font-semibold bg-white text-slate-900 shadow-sm transition cursor-pointer">Invoice</button>
+        <button id="btnProposal" onclick="setMode('PROPOSAL')" class="px-3 py-1 rounded-md text-xs font-semibold text-slate-600 hover:text-slate-900 transition cursor-pointer">Proposal / Quote</button>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <button id="upgradeBtn" onclick="openProModal()" class="text-sm font-medium text-slate-600 hover:text-indigo-600 transition cursor-pointer">Remove Watermark ($19)</button>
+        <button onclick="downloadPDF()" class="bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold px-4 py-2 rounded-lg shadow-sm transition cursor-pointer">
+          Download PDF
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-8 grid grid-cols-1 lg:grid-cols-12 gap-8">
+    
+    <!-- Left Column: Editor Controls -->
+    <section class="lg:col-span-5 space-y-5 no-print">
+
+      <!-- Mobile Mode Switcher -->
+      <div class="flex sm:hidden bg-white p-1 rounded-lg border border-slate-200 shadow-sm">
+        <button id="btnInvoiceMob" onclick="setMode('INVOICE')" class="flex-1 py-1.5 rounded-md text-xs font-semibold bg-indigo-600 text-white transition">Invoice</button>
+        <button id="btnProposalMob" onclick="setMode('PROPOSAL')" class="flex-1 py-1.5 rounded-md text-xs font-semibold text-slate-600 transition">Proposal / Quote</button>
+      </div>
+      
+      <!-- Settings & Deposit Split -->
+      <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-4">
+        <h2 class="font-semibold text-xs uppercase tracking-wider text-slate-500">Document & Deposit Split</h2>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Currency</label>
+            <select id="currency" onchange="saveAndUpdate()" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
+              <option value="$">USD ($)</option>
+              <option value="€">EUR (€)</option>
+              <option value="£">GBP (£)</option>
+              <option value="₹">INR (₹)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Accent Color</label>
+            <input type="color" id="accentColor" value="#4f46e5" oninput="saveAndUpdate()" class="w-full h-9 border border-slate-300 rounded-lg cursor-pointer p-0.5" />
+          </div>
+        </div>
+        <div class="grid grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Doc #</label>
+            <input type="text" id="invNumber" value="BM-001" oninput="saveAndUpdate()" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Issued</label>
+            <input type="date" id="invDate" oninput="saveAndUpdate()" class="w-full border border-slate-300 rounded-lg px-2 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Due / Valid</label>
+            <input type="date" id="dueDate" oninput="saveAndUpdate()" class="w-full border border-slate-300 rounded-lg px-2 py-2 text-sm" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">Upfront Deposit Split</label>
+          <select id="depositPct" onchange="saveAndUpdate()" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
+            <option value="0">100% Due on Delivery (No Split)</option>
+            <option value="50" selected>50% Deposit Upfront / 50% on Completion</option>
+            <option value="30">30% Deposit Upfront / 70% on Completion</option>
+            <option value="25">25% Deposit Upfront / 75% on Completion</option>
+            <option value="100">100% Upfront Payment</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- From & Bill To -->
+      <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-3">
+        <h2 class="font-semibold text-xs uppercase tracking-wider text-slate-500">Your Details (From)</h2>
+        <input type="text" id="fromName" placeholder="Your Name or Studio" value="Alex Rivera Studio" oninput="saveAndUpdate()" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+        <input type="text" id="fromEmail" placeholder="you@email.com" value="alex@riverastudio.co" oninput="saveAndUpdate()" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+        <textarea id="fromAddress" rows="2" placeholder="Location / Tax ID (optional)" oninput="saveAndUpdate()" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">Remote • Worldwide</textarea>
+
+        <hr class="border-slate-100 my-2" />
+
+        <h2 class="font-semibold text-xs uppercase tracking-wider text-slate-500">Client Details (Prepared For)</h2>
+        <input type="text" id="toName" placeholder="Client Name / Company" value="Acme Corp" oninput="saveAndUpdate()" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+        <input type="text" id="toEmail" placeholder="client@company.com" value="billing@acmecorp.com" oninput="saveAndUpdate()" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+      </div>
+
+      <!-- Proposal Scope (Visible in Proposal Mode) -->
+      <div id="scopeBox" class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-2 hidden">
+        <h2 class="font-semibold text-xs uppercase tracking-wider text-slate-500">Project Summary / Scope</h2>
+        <textarea id="projectScope" rows="3" oninput="saveAndUpdate()" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" placeholder="Briefly describe deliverables and timeline...">Complete redesign of landing page + 2 mobile-responsive variations delivered within 7 business days.</textarea>
+      </div>
+
+      <!-- Line Items -->
+      <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="font-semibold text-xs uppercase tracking-wider text-slate-500">Deliverables / Line Items</h2>
+          <button onclick="addItem()" class="text-xs font-semibold text-indigo-600 hover:text-indigo-800 cursor-pointer">+ Add Item</button>
+        </div>
+        <div id="itemsContainer" class="space-y-2.5"></div>
+        <div class="grid grid-cols-2 gap-3 pt-2 border-t border-slate-100">
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Tax / GST (%)</label>
+            <input type="number" id="taxRate" value="0" min="0" max="100" oninput="saveAndUpdate()" class="w-full border border-slate-300 rounded-lg px-3 py-1.5 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Discount</label>
+            <input type="number" id="discount" value="0" min="0" oninput="saveAndUpdate()" class="w-full border border-slate-300 rounded-lg px-3 py-1.5 text-sm" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Terms & Payment Details -->
+      <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-3">
+        <h2 class="font-semibold text-xs uppercase tracking-wider text-slate-500">Protection Clauses & Payment</h2>
+        <div class="flex flex-wrap gap-4 text-xs font-medium text-slate-700">
+          <label class="flex items-center gap-1.5 cursor-pointer">
+            <input type="checkbox" id="clauseRevisions" checked onchange="saveAndUpdate()" class="rounded text-indigo-600" />
+            Include 2-Revision Limit
+          </label>
+          <label class="flex items-center gap-1.5 cursor-pointer">
+            <input type="checkbox" id="clauseLateFee" checked onchange="saveAndUpdate()" class="rounded text-indigo-600" />
+            5% Late Fee Clause
+          </label>
+        </div>
+        <textarea id="notes" rows="3" oninput="saveAndUpdate()" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">Payment via Wise / Bank Transfer / UPI.
+Please reference the document number in the transfer memo.</textarea>
+      </div>
+
+      <button onclick="resetDemo()" class="text-xs text-slate-400 hover:text-slate-600 underline cursor-pointer">Reset to default demo data</button>
+    </section>
+
+    <!-- Right Column: Live A4 Preview -->
+    <section class="lg:col-span-7">
+      <div id="invoicePreview" class="bg-white rounded-xl border border-slate-200 shadow-md p-8 sm:p-10 min-h-[820px] flex flex-col justify-between">
+        <div>
+          <!-- Header -->
+          <div class="flex justify-between items-start border-b border-slate-200 pb-6">
+            <div>
+              <h1 id="prevAccentTitle" class="text-3xl font-bold tracking-tight text-indigo-600">INVOICE</h1>
+              <p class="text-sm text-slate-500 mt-1" id="prevInvNumber">#BM-001</p>
+            </div>
+            <div class="text-right text-sm">
+              <p class="font-bold text-slate-900 text-base" id="prevFromName"></p>
+              <p class="text-slate-600" id="prevFromEmail"></p>
+              <p class="text-slate-500 whitespace-pre-line text-xs mt-1" id="prevFromAddress"></p>
+            </div>
+          </div>
+
+          <!-- Billing & Dates -->
+          <div class="grid grid-cols-2 gap-6 py-6 text-sm">
+            <div>
+              <p id="prevBillToLabel" class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Bill To</p>
+              <p class="font-semibold text-slate-900 text-base" id="prevToName"></p>
+              <p class="text-slate-600" id="prevToEmail"></p>
+            </div>
+            <div class="text-right space-y-1">
+              <p><span class="text-slate-400 font-medium">Issued:</span> <span class="font-medium text-slate-800" id="prevDate"></span></p>
+              <p><span id="prevDueLabel" class="text-slate-400 font-medium">Due:</span> <span class="font-medium text-slate-800" id="prevDueDate"></span></p>
+            </div>
+          </div>
+
+          <!-- Proposal Scope Preview -->
+          <div id="prevScopeContainer" class="mb-6 p-4 rounded-lg bg-slate-50 border border-slate-100 hidden">
+            <p class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Project Scope</p>
+            <p class="text-sm text-slate-700 whitespace-pre-line" id="prevScopeText"></p>
+          </div>
+
+          <!-- Table -->
+          <table class="w-full text-sm mt-1">
+            <thead>
+              <tr id="prevTableHead" class="border-y-2 border-indigo-600 text-left text-xs uppercase tracking-wider text-slate-600">
+                <th class="py-2.5">Description</th>
+                <th class="py-2.5 text-center w-16">Qty</th>
+                <th class="py-2.5 text-right w-28">Rate</th>
+                <th class="py-2.5 text-right w-28">Amount</th>
+              </tr>
+            </thead>
+            <tbody id="prevItems" class="divide-y divide-slate-100"></tbody>
+          </table>
+
+          <!-- Totals & Deposit Split Box -->
+          <div class="flex flex-col sm:flex-row justify-between items-start gap-6 mt-6">
+            <!-- Deposit Highlight -->
+            <div id="depositBox" class="w-full sm:w-64 p-4 rounded-lg bg-indigo-50/70 border border-indigo-100 text-sm space-y-1.5">
+              <p class="text-xs font-bold uppercase tracking-wider text-indigo-700">Payment Schedule</p>
+              <div class="flex justify-between font-semibold text-slate-900">
+                <span id="depositNowLabel">Due Now (50%)</span>
+                <span id="prevDepositNow">$0.00</span>
+              </div>
+              <div class="flex justify-between text-xs text-slate-600" id="depositLaterRow">
+                <span>Balance on Completion</span>
+                <span id="prevDepositLater">$0.00</span>
+              </div>
+            </div>
+
+            <!-- Totals -->
+            <div class="w-full sm:w-64 space-y-2 text-sm ml-auto">
+              <div class="flex justify-between text-slate-600">
+                <span>Subtotal</span>
+                <span id="prevSubtotal">$0.00</span>
+              </div>
+              <div class="flex justify-between text-slate-600" id="taxRow">
+                <span>Tax (<span id="prevTaxRate">0</span>%)</span>
+                <span id="prevTax">$0.00</span>
+              </div>
+              <div class="flex justify-between text-slate-600" id="discountRow">
+                <span>Discount</span>
+                <span id="prevDiscount">-$0.00</span>
+              </div>
+              <div class="flex justify-between font-bold text-lg text-slate-900 border-t border-slate-300 pt-2">
+                <span>Total Project</span>
+                <span id="prevTotal">$0.00</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Notes & Terms -->
+          <div class="mt-8 pt-6 border-t border-slate-100 space-y-3">
+            <div>
+              <p class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Payment Details & Notes</p>
+              <p class="text-sm text-slate-600 whitespace-pre-line" id="prevNotes"></p>
+            </div>
+            <div id="prevClausesBox" class="text-xs text-slate-500 space-y-1 pt-2">
+              <p id="prevClauseRev">• Includes up to 2 rounds of revisions. Additional changes billed at standard hourly rate.</p>
+              <p id="prevClauseLate">• Late payments beyond the due date may incur a 5% late fee per week.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Subtle Watermark Footer -->
+        <div id="watermarkFooter" class="mt-10 pt-4 border-t border-slate-100 text-center text-xs text-slate-400">
+          Generated with <span class="font-semibold text-slate-500">BillMint</span> — Proposals & deposit invoices for freelancers.
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Pro Upgrade Modal -->
+  <div id="proModal" class="fixed inset-0 bg-slate-900/50 hidden items-center justify-center z-50 p-4 no-print">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
+      <div class="flex justify-between items-center">
+        <h3 class="text-lg font-bold">Unlock BillMint Pro</h3>
+        <button onclick="closeProModal()" class="text-slate-400 hover:text-slate-600 text-xl cursor-pointer">×</button>
+      </div>
+      <p class="text-sm text-slate-600">Send clean, unbranded proposals & deposit invoices to high-ticket clients.</p>
+      <ul class="text-sm space-y-2 text-slate-700">
+        <li>✓ Remove the "Generated with BillMint" watermark</li>
+        <li>✓ Auto-save your details & templates in-browser</li>
+        <li>✓ Lifetime access for a single payment</li>
+      </ul>
+      <a href="https://YOUR-DODO-OR-POLAR-CHECKOUT-LINK" target="_blank" class="block w-full text-center bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-2.5 rounded-lg transition">
+        Buy License Key — $19 (One-Time)
+      </a>
+      <div class="pt-3 border-t border-slate-100 space-y-2">
+        <p class="text-xs font-medium text-slate-500">Already have a license key?</p>
+        <div class="flex gap-2">
+          <input type="text" id="licenseInput" placeholder="Enter key (e.g. BILLMINT-PRO-2026)" class="flex-1 border border-slate-300 rounded-lg px-3 py-1.5 text-sm" />
+          <button onclick="activateLicense()" class="bg-slate-900 text-white text-xs font-semibold px-3 py-1.5 rounded-lg cursor-pointer hover:bg-slate-800">Activate</button>
+        </div>
+        <p id="licenseMsg" class="text-xs hidden"></p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'billmint_state_v2';
+    let currentMode = 'INVOICE';
+    let isPro = localStorage.getItem('billmint_pro') === 'true';
+
+    let items = [
+      { desc: "High-Converting Landing Page Design", qty: 1, rate: 600 },
+      { desc: "Mobile Responsive Development", qty: 1, rate: 400 }
+    ];
+
+    // Init default dates
+    const today = new Date();
+    const due = new Date(today);
+    due.setDate(today.getDate() + 14);
+    document.getElementById('invDate').value = today.toISOString().split('T')[0];
+    document.getElementById('dueDate').value = due.toISOString().split('T')[0];
+
+    function setMode(mode) {
+      currentMode = mode;
+      const isInv = mode === 'INVOICE';
+      document.getElementById('btnInvoice').className = isInv
+        ? 'px-3 py-1 rounded-md text-xs font-semibold bg-white text-slate-900 shadow-sm transition cursor-pointer'
+        : 'px-3 py-1 rounded-md text-xs font-semibold text-slate-600 hover:text-slate-900 transition cursor-pointer';
+      document.getElementById('btnProposal').className = !isInv
+        ? 'px-3 py-1 rounded-md text-xs font-semibold bg-white text-slate-900 shadow-sm transition cursor-pointer'
+        : 'px-3 py-1 rounded-md text-xs font-semibold text-slate-600 hover:text-slate-900 transition cursor-pointer';
+
+      document.getElementById('btnInvoiceMob').className = isInv
+        ? 'flex-1 py-1.5 rounded-md text-xs font-semibold bg-indigo-600 text-white transition'
+        : 'flex-1 py-1.5 rounded-md text-xs font-semibold text-slate-600 transition';
+      document.getElementById('btnProposalMob').className = !isInv
+        ? 'flex-1 py-1.5 rounded-md text-xs font-semibold bg-indigo-600 text-white transition'
+        : 'flex-1 py-1.5 rounded-md text-xs font-semibold text-slate-600 transition';
+
+      document.getElementById('scopeBox').classList.toggle('hidden', isInv);
+      document.getElementById('prevScopeContainer').classList.toggle('hidden', isInv);
+      document.getElementById('prevAccentTitle').textContent = isInv ? 'INVOICE' : 'PROPOSAL';
+      document.getElementById('prevBillToLabel').textContent = isInv ? 'Bill To' : 'Prepared For';
+      document.getElementById('prevDueLabel').textContent = isInv ? 'Due:' : 'Valid Until:';
+      saveAndUpdate();
+    }
+
+    function renderItemInputs() {
+      const container = document.getElementById('itemsContainer');
+      container.innerHTML = items.map((item, idx) => `
+        <div class="grid grid-cols-12 gap-2 items-center">
+          <input type="text" value="${item.desc.replace(/"/g, '"')}" placeholder="Deliverable description"
+            oninput="items[${idx}].desc = this.value; saveAndUpdate()"
+            class="col-span-6 border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm" />
+          <input type="number" value="${item.qty}" min="1"
+            oninput="items[${idx}].qty = Number(this.value) || 0; saveAndUpdate()"
+            class="col-span-2 border border-slate-300 rounded-lg px-2 py-1.5 text-sm text-center" />
+          <input type="number" value="${item.rate}" min="0"
+            oninput="items[${idx}].rate = Number(this.value) || 0; saveAndUpdate()"
+            class="col-span-3 border border-slate-300 rounded-lg px-2 py-1.5 text-sm text-right" />
+          <button onclick="removeItem(${idx})" class="col-span-1 text-red-400 hover:text-red-600 text-lg cursor-pointer" title="Remove">×</button>
+        </div>
+      `).join('');
+    }
+
+    function addItem() {
+      items.push({ desc: "Additional Deliverable", qty: 1, rate: 200 });
+      renderItemInputs();
+      saveAndUpdate();
+    }
+
+    function removeItem(idx) {
+      if (items.length > 1) {
+        items.splice(idx, 1);
+        renderItemInputs();
+        saveAndUpdate();
+      }
+    }
+
+    function fmt(currency, num) {
+      return currency + Number(num).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function applyProUI() {
+      document.getElementById('watermarkFooter').style.display = isPro ? 'none' : 'block';
+      document.getElementById('planBadge').textContent = isPro ? 'PRO' : 'Free';
+      document.getElementById('planBadge').className = isPro
+        ? 'text-xs bg-emerald-100 text-emerald-700 font-bold px-2 py-0.5 rounded-full'
+        : 'text-xs bg-indigo-50 text-indigo-700 font-medium px-2 py-0.5 rounded-full';
+      document.getElementById('upgradeBtn').style.display = isPro ? 'none' : 'inline-block';
+    }
+
+    function updatePreview() {
+      const cur = document.getElementById('currency').value;
+      const color = document.getElementById('accentColor').value;
+
+      document.getElementById('brandBadge').style.backgroundColor = color;
+      document.getElementById('prevAccentTitle').style.color = color;
+      document.getElementById('prevTableHead').style.borderColor = color;
+
+      document.getElementById('prevInvNumber').textContent = '#' + document.getElementById('invNumber').value;
+      document.getElementById('prevDate').textContent = document.getElementById('invDate').value;
+      document.getElementById('prevDueDate').textContent = document.getElementById('dueDate').value;
+      document.getElementById('prevFromName').textContent = document.getElementById('fromName').value;
+      document.getElementById('prevFromEmail').textContent = document.getElementById('fromEmail').value;
+      document.getElementById('prevFromAddress').textContent = document.getElementById('fromAddress').value;
+      document.getElementById('prevToName').textContent = document.getElementById('toName').value;
+      document.getElementById('prevToEmail').textContent = document.getElementById('toEmail').value;
+      document.getElementById('prevScopeText').textContent = document.getElementById('projectScope').value;
+      document.getElementById('prevNotes').textContent = document.getElementById('notes').value;
+
+      const tbody = document.getElementById('prevItems');
+      let subtotal = 0;
+      tbody.innerHTML = items.map(it => {
+        const lineTotal = it.qty * it.rate;
+        subtotal += lineTotal;
+        return `
+          <tr>
+            <td class="py-3 text-slate-800 font-medium">${it.desc || '—'}</td>
+            <td class="py-3 text-center text-slate-600">${it.qty}</td>
+            <td class="py-3 text-right text-slate-600">${fmt(cur, it.rate)}</td>
+            <td class="py-3 text-right font-semibold text-slate-900">${fmt(cur, lineTotal)}</td>
+          </tr>
+        `;
+      }).join('');
+
+      const taxRate = Number(document.getElementById('taxRate').value) || 0;
+      const discount = Number(document.getElementById('discount').value) || 0;
+      const taxAmount = (subtotal * taxRate) / 100;
+      const total = Math.max(0, subtotal + taxAmount - discount);
+
+      document.getElementById('prevSubtotal').textContent = fmt(cur, subtotal);
+      document.getElementById('prevTaxRate').textContent = taxRate;
+      document.getElementById('prevTax').textContent = fmt(cur, taxAmount);
+      document.getElementById('prevDiscount').textContent = '-' + fmt(cur, discount);
+      document.getElementById('prevTotal').textContent = fmt(cur, total);
+
+      document.getElementById('taxRow').style.display = taxRate > 0 ? 'flex' : 'none';
+      document.getElementById('discountRow').style.display = discount > 0 ? 'flex' : 'none';
+
+      // Deposit Split
+      const depPct = Number(document.getElementById('depositPct').value) || 0;
+      const depositBox = document.getElementById('depositBox');
+      if (depPct === 0) {
+        depositBox.style.display = 'none';
+      } else {
+        depositBox.style.display = 'block';
+        const depNow = (total * depPct) / 100;
+        const depLater = Math.max(0, total - depNow);
+        document.getElementById('depositNowLabel').textContent = `Due Now (${depPct}%)`;
+        document.getElementById('prevDepositNow').textContent = fmt(cur, depNow);
+        document.getElementById('prevDepositLater').textContent = fmt(cur, depLater);
+        document.getElementById('depositLaterRow').style.display = depPct < 100 ? 'flex' : 'none';
+      }
+
+      // Clauses
+      const showRev = document.getElementById('clauseRevisions').checked;
+      const showLate = document.getElementById('clauseLateFee').checked;
+      document.getElementById('prevClauseRev').style.display = showRev ? 'block' : 'none';
+      document.getElementById('prevClauseLate').style.display = showLate ? 'block' : 'none';
+      document.getElementById('prevClausesBox').style.display = (showRev || showLate) ? 'block' : 'none';
+
+      applyProUI();
+    }
+
+    function saveAndUpdate() {
+      const state = {
+        mode: currentMode,
+        currency: document.getElementById('currency').value,
+        accentColor: document.getElementById('accentColor').value,
+        invNumber: document.getElementById('invNumber').value,
+        depositPct: document.getElementById('depositPct').value,
+        fromName: document.getElementById('fromName').value,
+        fromEmail: document.getElementById('fromEmail').value,
+        fromAddress: document.getElementById('fromAddress').value,
+        toName: document.getElementById('toName').value,
+        toEmail: document.getElementById('toEmail').value,
+        projectScope: document.getElementById('projectScope').value,
+        taxRate: document.getElementById('taxRate').value,
+        discount: document.getElementById('discount').value,
+        notes: document.getElementById('notes').value,
+        clauseRevisions: document.getElementById('clauseRevisions').checked,
+        clauseLateFee: document.getElementById('clauseLateFee').checked,
+        items
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      updatePreview();
+    }
+
+    function loadState() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+        if (!saved) return;
+        document.getElementById('currency').value = saved.currency || '$';
+        document.getElementById('accentColor').value = saved.accentColor || '#4f46e5';
+        document.getElementById('invNumber').value = saved.invNumber || 'BM-001';
+        document.getElementById('depositPct').value = saved.depositPct ?? '50';
+        document.getElementById('fromName').value = saved.fromName || '';
+        document.getElementById('fromEmail').value = saved.fromEmail || '';
+        document.getElementById('fromAddress').value = saved.fromAddress || '';
+        document.getElementById('toName').value = saved.toName || '';
+        document.getElementById('toEmail').value = saved.toEmail || '';
+        document.getElementById('projectScope').value = saved.projectScope || '';
+        document.getElementById('taxRate').value = saved.taxRate || 0;
+        document.getElementById('discount').value = saved.discount || 0;
+        document.getElementById('notes').value = saved.notes || '';
+        document.getElementById('clauseRevisions').checked = saved.clauseRevisions ?? true;
+        document.getElementById('clauseLateFee').checked = saved.clauseLateFee ?? true;
+        if (Array.isArray(saved.items) && saved.items.length) items = saved.items;
+        if (saved.mode === 'PROPOSAL') setMode('PROPOSAL');
+      } catch (e) {}
+    }
+
+    function resetDemo() {
+      localStorage.removeItem(STORAGE_KEY);
+      location.reload();
+    }
+
+    function downloadPDF() {
+      const element = document.getElementById('invoicePreview');
+      const prefix = currentMode === 'PROPOSAL' ? 'Proposal' : 'Invoice';
+      const invNum = document.getElementById('invNumber').value || 'doc';
+      html2pdf().set({
+        margin: 0.3,
+        filename: `${prefix}-${invNum}.pdf`,
+        image: { type: 'jpeg', quality: 0.98 },
+        html2canvas: { scale: 2 },
+        jsPDF: { unit: 'in', format: 'a4', orientation: 'portrait' }
+      }).from(element).save();
+    }
+
+    function openProModal() {
+      document.getElementById('proModal').classList.remove('hidden');
+      document.getElementById('proModal').classList.add('flex');
+    }
+
+    function closeProModal() {
+      document.getElementById('proModal').classList.add('hidden');
+      document.getElementById('proModal').classList.remove('flex');
+    }
+
+    function activateLicense() {
+      const key = document.getElementById('licenseInput').value.trim().toUpperCase();
+      const msg = document.getElementById('licenseMsg');
+      msg.classList.remove('hidden');
+      if (key === 'BILLMINT-PRO-2026') {
+        isPro = true;
+        localStorage.setItem('billmint_pro', 'true');
+        msg.textContent = 'Pro unlocked! Watermark removed.';
+        msg.className = 'text-xs text-emerald-600 font-medium';
+        updatePreview();
+        setTimeout(closeProModal, 1000);
+      } else {
+        msg.textContent = 'Invalid license key. Please check your purchase email.';
+        msg.className = 'text-xs text-red-500 font-medium';
+      }
+    }
+
+    loadState();
+    renderItemInputs();
+    updatePreview();
+  </script>
+</body>
+</html>
